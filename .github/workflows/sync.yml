@@ -58,11 +58,11 @@ on:
           - HARBOR
           - CUSTOM
       username:
-        description: "Temporary target username override (optional; prefer 'ocisail dispatch' on public repos)"
+        description: "Temporary target username override (optional; prefer 'gh secret set' on public repos)"
         required: false
         type: string
       password:
-        description: "Temporary target password/token override (optional; auto-masked; prefer 'ocisail dispatch' on public repos)"
+        description: "Temporary target password/token override (optional; auto-masked; prefer 'gh secret set' on public repos)"
         required: false
         type: string
   push:
@@ -186,17 +186,38 @@ jobs:
           # On automated push to `images.txt`, skip gracefully if this public/fork repo has no target configured yet
           if [[ "$EVENT_NAME" == "push" && -z "$REGISTRY_DOMAIN" && -z "${HUAWEI_REGION:-}" && -z "${ALIYUN_REGION:-}" ]]; then
             echo "No default target registry configured in Variables/Secrets for push event; skipping automated sync."
-            echo "Use 'ocisail dispatch' or manual 'Run workflow' to sync on demand."
+            echo "Use 'gh workflow run sync.yml' or manual 'Run workflow' to sync on demand."
             exit 0
           fi
 
+          SYNC_STATUS=0
           if [[ -n "$EFFECTIVE_USER" && -n "$EFFECTIVE_PASS" ]]; then
             printf '%s\n' "$EFFECTIVE_PASS" | ./target/release/ocisail sync \
               --username "$EFFECTIVE_USER" \
-              --password-stdin
+              --password-stdin || SYNC_STATUS=$?
           else
-            ./target/release/ocisail sync
+            ./target/release/ocisail sync || SYNC_STATUS=$?
           fi
+
+          if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+            {
+              if [[ "$SYNC_STATUS" -eq 0 ]]; then
+                echo "### Multi-Arch Container Image Sync Succeeded"
+              else
+                echo "### Multi-Arch Container Image Sync Failed (exit code $SYNC_STATUS)"
+              fi
+              echo ""
+              echo "- **Target Registry Input**: \`${REGISTRY_DOMAIN}\`"
+              echo "- **Target Namespace**: \`${REGISTRY_NAMESPACE:-(none)}\`"
+              echo "- **Naming Strategy**: \`${SYNC_NAMING}\` | **Platforms**: \`${SYNC_PLATFORMS}\` | **Secret Profile**: \`${PROFILE}\`"
+              echo ""
+              echo '```text'
+              ./target/release/ocisail plan 2>&1 || true
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          exit "$SYNC_STATUS"
 
       - name: Clean up Docker credentials
         if: always()

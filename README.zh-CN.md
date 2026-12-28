@@ -5,177 +5,174 @@
 [![CI](https://github.com/ocisail/ocisail/actions/workflows/ci.yml/badge.svg)](https://github.com/ocisail/ocisail/actions/workflows/ci.yml)
 [![Sync Workflow](https://github.com/ocisail/ocisail/actions/workflows/sync.yml/badge.svg)](https://github.com/ocisail/ocisail/actions/workflows/sync.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-2024%20%7C%20零第三方依赖-orange.svg)](./Cargo.toml)
+[![Cloud First](https://img.shields.io/badge/GitHub%20Actions-云端执行%20%7C%20本机零下载-0ea5e9.svg)](./.github/workflows/sync.yml)
 
-**`ocisail`** 是一个零第三方依赖的高性能 Rust CLI 与 GitHub Actions 多架构容器镜像同步引擎，支持向**任意**符合 OCI / Docker Distribution v2 标准的镜像仓库同步镜像——涵盖 **Docker Hub、GitHub Container Registry (GHCR)、Quay.io、Harbor、阿里云 ACR、华为云 SWR、腾讯云 TCR、AWS ECR、Google Artifact Registry** 以及各类私有自建仓库。
+**`ocisail`** 是一个**以 GitHub Actions 云端执行为核心、本机零下载**的多架构 OCI 容器镜像迁移与同步项目（云端内核由零第三方依赖的高性能 Rust 编写，CI 节点 1 秒即编即跑）。
+
+**本机无需克隆仓库、无需下载任何二进制、无需安装 Docker 或 Rust**：只需使用官方 GitHub CLI（`gh`）在任意目录下执行一条命令（或在 GitHub 网页点一下 `Run workflow`），即可由云端 GitHub Actions 高速拉取上游镜像并推送至 **阿里云 ACR、华为云 SWR、腾讯云 TCR、Docker Hub、GHCR、Quay.io、Harbor、AWS ECR、Google Artifact Registry** 及各类私有镜像仓库。
 
 它专为解决两个高频痛点而设计：
-1. **免改网页 Secret 的极速换仓能力（`ocisail dispatch` / `gh`）**：频繁切换目标仓库时，无需再去 GitHub 网页端反复点开 Settings → Secrets 手工编辑；一条终端命令即可加密更新凭据并触发同步，或在 GitHub Actions 手动触发页面直接按结构化表单填写。
-2. **严格规范化字段 + 智能简写复用**：将目标拆分为清晰的 **域名（Registry）**、**命名空间（Namespace）**、**镜像名（Repository）**、**标签（Tag）** 四元组并执行严格 OCI 规范校验；省略镜像名或 Tag 时自动复用源镜像对应属性。
+1. **本机零下载 · 纯 `gh` 命令免开网页极速换仓**：频繁切换目标仓库或账号密码时，无需去 GitHub 网页反复点开 Settings → Secrets 手工编辑；直接用原生 `gh secret set`（客户端公钥加密）+ `gh workflow run` 即可远程驱动云端迁移。
+2. **严格规范化四元组 + 智能简写复用**：将目标拆分为清晰的 **域名（Registry）**、**命名空间（Namespace）**、**镜像名（Repository）**、**标签（Tag）** 并执行严格 OCI 规范校验；省略镜像名或 Tag 时自动复用被复制源镜像的对应属性。
 
 ---
 
 ## 核心特性
 
-- **全仓库通吃**：支持从任意公共或私有源仓库拉取，并推送至 Docker Hub、GHCR、Quay、Harbor、阿里云 ACR、华为云 SWR、腾讯云 TCR、AWS ECR、GCP GAR 或自建 Registry。
-- **自适应多架构同步**：自动通过 `docker manifest inspect --verbose` 探测上游镜像实际支持的架构（`linux/amd64`、`linux/arm64`、`linux/arm/v7` 等）。多架构镜像自动通过 `--amend` 幂等合并为统一 Manifest List；遇到仅发布单架构的上游镜像自动优雅降级直推，彻底告别 `no matching manifest for linux/arm64` 崩溃。
-- **一键 `gh` 安全远程触发**：内置 `ocisail dispatch` 子命令与免编译脚本 `./scripts/gh-sync.sh`，先在本地毫秒级预检映射规则，再通过 `gh secret set`（客户端加密）上传密码并调用 `gh workflow run`。
-- **结构化 GitHub Actions 手动表单**：支持在网页端填写 `registry`、`namespace`、`repository`、`tag`、`naming`、`platforms`、`secret_profile` 及临时账号密码（直接从 `$GITHUB_EVENT_PATH` 内存提取遮罩并擦除落盘文件，杜绝步骤头 `env:` 明文泄露）。
-- **生产级可靠性**：网络抖动指数退避自动重试（`--retries`）、CI 磁盘空间自动回收（`--cleanup`）、批处理单条失败隔离与完整汇总报表、`plan` / `--dry-run` 映射预览。
-- **零外部 Crate 依赖**：纯 Rust 标准库（`std`）构建，1 秒内完成编译，零供应链安全负担。
+- **纯云端零本地负担**：镜像拉取、多架构合并、重试与推送全部在 GitHub Actions 云端节点完成，不占本机带宽与磁盘，不受本机网络环境限制。
+- **自适应多架构同步**：云端自动通过 `docker manifest inspect --verbose` 探测上游镜像实际支持的架构（`linux/amd64`、`linux/arm64`、`linux/arm/v7` 等）。多架构镜像通过 `--amend` 幂等合并为统一 Manifest List；仅发布单架构的上游镜像自动优雅降级直推，彻底告别 `no matching manifest for linux/arm64` 崩溃。
+- **原生 `gh` 加密调度**：支持直接通过 `gh secret set` 客户端加密写入多套凭据档案（`ALIYUN`、`DOCKERHUB`、`HUAWEI`、`GHCR`、`HARBOR` 等），再用 `gh workflow run` 秒级切换目标仓库。
+- **结构化 GitHub Actions 网页表单**：同样支持零命令行在浏览器端填写 `registry`、`namespace`、`repository`、`tag`、`naming`、`platforms`、`secret_profile` 触发同步，并在 Actions Summary 页面自动生成 `Source => Target` 规范化映射汇总表。
+- **生产级可靠性**：网络抖动指数退避自动重试、云端 Runner 磁盘空间自动回收（防止大镜像爆盘）、批处理单条失败隔离与完整汇总报表。
 
 ---
 
-## 快速开始
+## 快速开始（本机零下载 · 纯 GitHub Actions 云端执行）
 
-> 以下示例默认使用**语义化长参数**（`--registry`、`--namespace`、`--username`、`--password-stdin`、`--github-repo`、`--file`），一目了然；同时也兼容单字母短参数（`-r`、`-n`、`-u`、`-p`、`-R`、`-f`）。
+> 前置条件：本机仅需安装并登录官方 [GitHub CLI (`gh`)](https://cli.github.com/)（`gh auth login`），**不需要** `git clone` 本项目，**不需要**本机有 Docker 或 Rust。
+> 如果你是外部开源用户，先执行一行 `gh repo fork ocisail/ocisail --clone=false` 即可在云端创建属于你自己的同步仓库（同样零本地下载），随后将下方 `--repo` 换成 `<你的GitHub用户名>/ocisail`。
 
-### 方式一：使用 `gh` / `ocisail dispatch` 一键换仓触发（推荐）
+### 方式一：纯 `gh` 命令驱动云端同步（首选推荐）
 
-频繁更换目标仓库或账号密码时，在本地终端执行一条命令即可完成「本地规范校验 → 客户端加密写入 GitHub Secret → 触发远程 GitHub Actions 同步」：
+#### 第 1 步：写入或更换目标仓库加密凭据（首次使用或换密码时执行一次）
+
+`gh secret set` 会在本机使用 LibSodium 公钥加密后再上传到 GitHub Actions Secrets，即使你的仓库是公开仓库（Public）也 100% 安全：
 
 ```bash
-# 示例 A：同步到 Docker Hub，自动复用源镜像短名（leaf）与源 Tag
-printf '%s' "$DOCKERHUB_TOKEN" | cargo run --release -- dispatch \
-  --github-repo ocisail/ocisail \
-  --registry dockerhub \
-  --namespace myuser \
-  --naming leaf \
-  --username myuser \
-  --password-stdin \
-  --watch \
-  clickhouse:26.9 apache/kafka:4.4.0
-
-# 示例 B：同步 kubectl 到阿里云 ACR 上海 online 命名空间（使用 ALIYUN 凭据档案）
-printf '%s' "$ACR_PASSWORD" | cargo run --release -- dispatch \
-  --github-repo ocisail/ocisail \
-  --registry acr:cn-shanghai \
-  --namespace online \
-  --naming leaf \
-  --profile ALIYUN \
-  --username "$ACR_USER" \
-  --password-stdin \
-  --watch \
-  registry.k8s.io/kubectl:v1.32.0
-
-# 示例 C：本机未编译 Rust 时，直接使用内置的纯 gh 包装脚本并实时跟踪日志
-printf '%s' "$SWR_PASSWORD" | ./scripts/gh-sync.sh \
-  --github-repo ocisail/ocisail \
-  --registry swr:cn-east-3 \
-  --namespace prod-org \
-  --username "cn-east-3@AK_EXAMPLE" \
-  --password-stdin \
-  --watch \
-  "apache/kafka:4.4.0 => kafka"
+# 示例：保存阿里云镜像仓库凭据到 ALIYUN 档案（直接写在 --body 单引号内）
+gh secret set ALIYUN_USERNAME --repo ocisail/ocisail --body '你的阿里云镜像仓库用户名'
+gh secret set ALIYUN_PASSWORD --repo ocisail/ocisail --body '你的阿里云镜像仓库密码'
 ```
 
-> **公开仓库安全提示**：通过 `dispatch` / `gh-sync.sh` 传入的密码由本机 `gh secret set` 使用公钥加密后存入 GitHub Secrets，不会进入公开的 `workflow_dispatch` 参数负载，在公开仓库（Public Repo）下也 100% 安全。
-> 也支持直接传 `--password '你的密码'`，但更推荐 `--password-stdin` 以避免密码留在 shell 历史记录中。
+> 若不想让密码留在本地终端历史记录（`~/.zsh_history`）中，可改用标准输入传入：
+> `printf '%s' "$ALIYUN_PASSWORD" | gh secret set ALIYUN_PASSWORD --repo ocisail/ocisail`
 
-### 方式二：在 GitHub Actions 网页端手动触发（`workflow_dispatch`）
+#### 第 2 步：一条 `gh workflow run` 让云端 GitHub Actions 替你迁移镜像
 
-进入仓库 **Actions → Sync Container Images → Run workflow**，按规范表单填写：
+凭据保存过一次后，日常迁移只需一条命令（任意目录下直接运行）：
+
+```bash
+# 示例 A：将 kubectl 同步到阿里云 ACR 上海 online 命名空间（自动复用镜像名 kubectl 与 Tag v1.32.0）
+gh workflow run sync.yml \
+  --repo ocisail/ocisail \
+  --raw-field registry=acr:cn-shanghai \
+  --raw-field namespace=online \
+  --raw-field naming=leaf \
+  --raw-field secret_profile=ALIYUN \
+  --raw-field 'images=registry.k8s.io/kubectl:v1.32.0'
+
+# 示例 B：一次同步多个镜像，并用 => 简写按需改名或改 Tag（多条规则用分号 ; 分隔）
+gh workflow run sync.yml \
+  --repo ocisail/ocisail \
+  --raw-field registry=acr:cn-shanghai \
+  --raw-field namespace=online \
+  --raw-field naming=leaf \
+  --raw-field secret_profile=ALIYUN \
+  --raw-field 'images=registry.k8s.io/kubectl:v1.32.0; apache/kafka:4.4.0 => kafka; redis:7.4-alpine => :7.4-prod'
+
+# 可选：在终端实时查看云端 GitHub Actions 同步进度与日志
+gh run watch --repo ocisail/ocisail
+```
+
+#### 附：换目标仓库 + 写密码 + 触发云端同步（一段式组合命令）
+
+如果临时要换一个全新的目标仓库（例如切到 Docker Hub 或华为云 SWR），可以直接一段命令搞定：
+
+```bash
+gh secret set REGISTRY_USERNAME --repo ocisail/ocisail --body '你的目标仓库用户名' && \
+gh secret set REGISTRY_PASSWORD --repo ocisail/ocisail --body '你的目标仓库密码' && \
+gh workflow run sync.yml \
+  --repo ocisail/ocisail \
+  --raw-field registry=dockerhub \
+  --raw-field namespace=myuser \
+  --raw-field naming=leaf \
+  --raw-field 'images=clickhouse:26.9; apache/kafka:4.4.0'
+```
+
+> 也可以随时打开在线可视化生成器 **[https://ocisail.github.io/](https://ocisail.github.io/)**：在网页里填好目标仓库与镜像，浏览器会实时校验 OCI 规范、预览最终目标地址，并一键复制上述纯 `gh` 命令。
+
+---
+
+### 方式二：在 GitHub Actions 网页端手动触发（零命令行）
+
+进入 GitHub 仓库页面 **Actions → Sync Container Images → Run workflow**，按规范表单填写即可：
 
 | 表单字段 | 必填 | 填写示例 | 留空时的默认行为 |
 | :--- | :---: | :--- | :--- |
-| `images` | 否 | `clickhouse:26.9; apache/kafka:4.4.0 => kafka` | 自动读取仓库根目录的 [`images.txt`](./images.txt) |
-| `registry` | 是* | `dockerhub`、`ghcr`、`acr:cn-shanghai`、`swr:cn-east-3`、`harbor.company.com` | 回退读取 `REGISTRY_DOMAIN` 变量或旧版云厂商变量 |
+| `images` | 否 | `registry.k8s.io/kubectl:v1.32.0; apache/kafka:4.4.0 => kafka` | 自动读取仓库根目录的 [`images.txt`](./images.txt) |
+| `registry` | 是* | `acr:cn-shanghai`、`dockerhub`、`ghcr`、`swr:cn-east-3`、`harbor.company.com` | 回退读取 `REGISTRY_DOMAIN` 变量 |
 | `namespace` | 视仓库而定 | `online` | 回退读取 `REGISTRY_NAMESPACE` |
 | `repository` | 否 | `custom-kafka` | **自动复用被复制源镜像的名字**（按 `naming` 策略） |
 | `tag` | 否 | `4.4.0-prod` | **自动复用被复制源镜像的 Tag**（未带 Tag 默认 `latest`） |
 | `naming` | 否 | `auto` / `flatten` / `leaf` / `preserve` | `auto`（展平为单层安全名：`apache/kafka` → `apache-kafka`） |
 | `platforms` | 否 | `auto` / `linux/amd64,linux/arm64` / `all` | `auto`（自动同步源镜像具备的 `amd64` / `arm64`） |
-| `secret_profile` | 否 | `DEFAULT`、`DOCKERHUB`、`GHCR`、`ALIYUN`、`HUAWEI`、`HARBOR` | `DEFAULT`（读取 `REGISTRY_USERNAME` / `REGISTRY_PASSWORD`） |
-| `username` / `password` | 否 | 临时仓库登录用户名与密码/Token | 自动使用所选 `secret_profile` 下的加密凭据 |
-
-### 方式三：本地命令行直接同步或预演
-
-```bash
-# 仅做规范化校验并预览「源镜像 => 目标镜像」完整地址（不拉取不推送）
-cargo run --release -- plan \
-  --registry dockerhub \
-  --namespace ocisail \
-  --naming leaf \
-  clickhouse:26.9 ghcr.io/oryd/hydra:v2.3.0
-
-# 本地直接执行多架构同步并在每张镜像完成后自动清理本地磁盘缓存
-printf '%s' "$REGISTRY_PASSWORD" | cargo run --release -- sync \
-  --registry ghcr \
-  --namespace ocisail \
-  --username ocisail \
-  --password-stdin \
-  --cleanup
-```
+| `secret_profile` | 否 | `DEFAULT`、`ALIYUN`、`DOCKERHUB`、`GHCR`、`HUAWEI`、`HARBOR` | `DEFAULT`（读取 `REGISTRY_USERNAME` / `REGISTRY_PASSWORD`） |
+| `username` / `password` | 否 | 临时仓库登录用户名与密码/Token（私有仓库适用） | 自动使用所选 `secret_profile` 下的加密凭据 |
 
 ---
 
 ## 目标仓库域名简写预设（Presets）
 
-既可以直接填写完整标准域名（如 `harbor.example.com:8443`），也可以使用内置简写：
+`registry` 字段既可以直接填写完整标准域名（如 `harbor.example.com:8443` 或阿里云企业版实例域名），也可以使用内置简写：
 
 | 简写语法 | 自动展开的标准域名 | 层级规范约束 |
 | :--- | :--- | :--- |
+| `acr:<region>` / `aliyun:<region>` | `registry.<region>.aliyuncs.com` | `<命名空间>/<单层镜像名>:<tag>` |
+| `swr:<region>` / `huawei:<region>` | `swr.<region>.myhuaweicloud.com` | `<组织名>/<单层镜像名>:<tag>` |
+| `tcr` | `ccr.ccs.tencentyun.com` | `<命名空间>/<单层镜像名>:<tag>` |
 | `dockerhub` / `hub` / `docker` | `docker.io` | `<用户名或组织>/<单层镜像名>:<tag>` |
 | `ghcr` | `ghcr.io` | `<用户名或组织>/<单层或多层路径>:<tag>` |
 | `quay` | `quay.io` | `<命名空间>/<单层镜像名>:<tag>` |
-| `acr:<region>` / `aliyun:<region>` | `registry.<region>.aliyuncs.com` | `<命名空间>/<单层镜像名>:<tag>` |
-| `swr:<region>` / `huawei:<region>` | `swr.<region>.myhuaweicloud.com` | `<组织名>/<单层镜像名>:<tag>` |
 | `ecr:<account>.<region>` | `<account>.dkr.ecr.<region>.amazonaws.com` | `[<前缀>/]<镜像路径>:<tag>` |
 | `gar:<location>` | `<location>-docker.pkg.dev` | `<项目>/<仓库>/<镜像名>:<tag>` |
-| `tcr` | `ccr.ccs.tencentyun.com` | `<命名空间>/<单层镜像名>:<tag>` |
 
 ---
 
 ## 镜像名与 Tag 简写复用规则一览
 
-假设全局指定了 `--registry swr:cn-east-3 --namespace ocisail`：
+假设传入了 `registry=acr:cn-shanghai`、`namespace=online`：
 
-| 规则写法（`images.txt` 或命令行参数） | 解析后的规范目标镜像地址 | 自动复用了哪些部分？ |
+| `images` 规则写法 | 云端解析后的规范目标镜像地址 | 自动复用了哪些部分？ |
 | :--- | :--- | :--- |
-| `nginx` | `swr.cn-east-3.myhuaweicloud.com/ocisail/nginx:latest` | 域名、命名空间、镜像名 `nginx`、默认 `latest` |
-| `apache/kafka:4.4.0` | `swr.cn-east-3.myhuaweicloud.com/ocisail/apache-kafka:4.4.0` | 域名、命名空间、展平镜像名、源 Tag `4.4.0` |
-| `apache/kafka:4.4.0` *（配合 `--naming leaf`）* | `swr.cn-east-3.myhuaweicloud.com/ocisail/kafka:4.4.0` | 域名、命名空间、纯短名 `kafka`、源 Tag `4.4.0` |
-| `apache/kafka:4.4.0 => kafka` | `swr.cn-east-3.myhuaweicloud.com/ocisail/kafka:4.4.0` | 域名、命名空间、源 Tag `4.4.0` |
-| `apache/kafka:4.4.0 => :4.4.0-prod` | `swr.cn-east-3.myhuaweicloud.com/ocisail/apache-kafka:4.4.0-prod` | 域名、命名空间、源镜像名 |
-| `apache/kafka:4.4.0 => infra/kafka:prod` | `swr.cn-east-3.myhuaweicloud.com/infra/kafka:prod` | 仅复用全局域名 |
+| `nginx` | `registry.cn-shanghai.aliyuncs.com/online/nginx:latest` | 域名、命名空间、镜像名 `nginx`、默认 `latest` |
+| `apache/kafka:4.4.0` | `registry.cn-shanghai.aliyuncs.com/online/apache-kafka:4.4.0` | 域名、命名空间、展平镜像名、源 Tag `4.4.0` |
+| `apache/kafka:4.4.0` *（配合 `naming=leaf`）* | `registry.cn-shanghai.aliyuncs.com/online/kafka:4.4.0` | 域名、命名空间、纯短名 `kafka`、源 Tag `4.4.0` |
+| `apache/kafka:4.4.0 => kafka` | `registry.cn-shanghai.aliyuncs.com/online/kafka:4.4.0` | 域名、命名空间、源 Tag `4.4.0` |
+| `apache/kafka:4.4.0 => :4.4.0-prod` | `registry.cn-shanghai.aliyuncs.com/online/apache-kafka:4.4.0-prod` | 域名、命名空间、源镜像名 |
+| `apache/kafka:4.4.0 => infra/kafka:prod` | `registry.cn-shanghai.aliyuncs.com/infra/kafka:prod` | 仅复用全局域名 |
 | `apache/kafka:4.4.0 => dockerhub/myuser/` | `docker.io/myuser/apache-kafka:4.4.0` | 末尾 `/` 表示同时自动复用源镜像名与源 Tag |
-| `ghcr.io/org/app@sha256:0123456789ab...` | `swr.cn-east-3.myhuaweicloud.com/ocisail/org-app:sha256-0123456789ab` | 纯 Digest 源自动派生确定性 Tag，防止误覆盖 `:latest` |
+| `ghcr.io/org/app@sha256:0123456789ab...` | `registry.cn-shanghai.aliyuncs.com/online/org-app:sha256-0123456789ab` | 纯 Digest 源自动派生确定性 Tag，防止误覆盖 `:latest` |
 
 ---
 
 ## 多仓库凭据档案（Secret Profiles）
 
-如果有几个固定常用的目标仓库，可以一次性在仓库 Secrets 中配置对应前缀，之后通过 `--profile` 或下拉框秒级切换：
+如果有几个固定常用的目标仓库，可以用 `gh secret set` 一次性写入对应前缀的 Secrets，之后仅需通过 `--raw-field secret_profile=<名称>` 秒级切换目标仓库，无需重复传密码：
 
-| Profile 名称 | 用户名 Secret | 密码 / Token Secret |
+| `secret_profile` 名称 | 用户名 Secret | 密码 / Token Secret |
 | :--- | :--- | :--- |
 | `DEFAULT` | `REGISTRY_USERNAME` | `REGISTRY_PASSWORD` |
-| `DOCKERHUB` | `DOCKERHUB_USERNAME`（兼容 `DOCKER_USERNAME`） | `DOCKERHUB_PASSWORD`（兼容 `DOCKER_PASSWORD`） |
-| `GHCR` | `GHCR_USERNAME`（缺省自动取 `github.actor`） | `GHCR_PASSWORD`（兼容 `GHCR_TOKEN`） |
 | `ALIYUN` | `ALIYUN_USERNAME` | `ALIYUN_PASSWORD` |
 | `HUAWEI` | `HUAWEI_USERNAME`（兼容 `SWR_USERNAME`） | `HUAWEI_PASSWORD`（兼容 `SWR_PASSWORD`） |
+| `DOCKERHUB` | `DOCKERHUB_USERNAME`（兼容 `DOCKER_USERNAME`） | `DOCKERHUB_PASSWORD`（兼容 `DOCKER_PASSWORD`） |
+| `GHCR` | `GHCR_USERNAME`（缺省自动取 `github.actor`） | `GHCR_PASSWORD`（兼容 `GHCR_TOKEN`） |
 | `HARBOR` | `HARBOR_USERNAME` | `HARBOR_PASSWORD` |
 | `CUSTOM` | `CUSTOM_USERNAME` | `CUSTOM_PASSWORD` |
 
-同时 **100% 向下兼容**原有环境变量（`HUAWEI_REGION`、`HUAWEI_ORGANIZATION`、`SWR_REGION`、`SWR_ORGANIZATION`、`ALIYUN_REGION`、`ALIYUN_NAMESPACE`）。
-
 ---
 
-## 构建、安装与测试
+## 进阶：内网自建节点离线运行（可选）
+
+本项目中的 Rust 源码默认由 GitHub Actions 自动编译调用，日常使用**完全无需下载或编译**。仅当你需要将同步引擎部署到无法访问 GitHub Actions 的企业内网跳板机或自建 CI 节点时，才可将其作为独立二进制使用：
 
 ```bash
-# 安装到本机 Cargo bin
-cargo install --path .
-
-# 运行格式检查、严格 Clippy 静态分析与全部单元测试
-cargo fmt --all -- --check
-cargo clippy --all-targets -- -W clippy::all -W clippy::pedantic -D warnings
-cargo test
+cargo build --release
+./target/release/ocisail plan --registry harbor.internal.com --namespace infra clickhouse:26.9
 ```
 
 ## AI 助手上下文提示词（`llms.txt`）
 
-仓库根目录内置了专为大语言模型与 AI 编程助手准备的上下文规范文件 [`llms.txt`](./llms.txt)。将其提供给任意 AI 助手，即可让 AI 自动为你生成经过校验的 `ocisail` 同步指令与映射配置。
+仓库根目录与官网均内置了面向 AI 助手的上下文规范文件 [`llms.txt`](https://ocisail.github.io/llms.txt)。将其链接发给任意 AI 助手，AI 即会自动为你生成**零下载的纯 `gh` 云端同步命令**与简写映射规则。
 
 ## 开源协议
 

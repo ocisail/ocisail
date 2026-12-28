@@ -9,7 +9,7 @@ English | [简体中文](./README.zh-CN.md) | [Official Website](https://ocisail
 
 **`ocisail`** is a **GitHub Actions cloud-first, zero-local-download** engine for synchronizing multi-architecture OCI container images across **any** registry—Alibaba Cloud ACR, Huawei Cloud SWR, Tencent Cloud TCR, Docker Hub, GitHub Container Registry (GHCR), Quay.io, Harbor, AWS ECR, Google Artifact Registry, and self-hosted registries (powered in the cloud by a zero-dependency Rust engine that compiles in ~1 second on CI runners).
 
-**Nothing to clone, nothing to download, and no local Docker or Rust required**: run one native GitHub CLI (`gh`) command from any directory on your computer (or click `Run workflow` in the GitHub web UI), and GitHub Actions pulls, merges, and pushes multi-architecture images remotely in the cloud.
+**Nothing to clone, nothing to download, and no local Docker or Rust required**: fork `ocisail/ocisail` into your own GitHub account in one `gh` command (or one click), store your encrypted registry credentials in **your own** repository's GitHub Secrets, and let **your own GitHub Actions runners** pull, merge, and push multi-architecture images remotely in the cloud.
 
 It solves two daily operational pain points:
 1. **Zero-Download Target Switching via Pure `gh` CLI**: Switch target registries, namespaces, and credentials from your terminal using native `gh secret set` (client-side LibSodium encryption) + `gh workflow run`—never open GitHub Settings → Secrets pages or download local binaries again.
@@ -20,8 +20,8 @@ It solves two daily operational pain points:
 ## Key Capabilities
 
 - **100% Cloud Execution (Zero Local Footprint)**: All image pulls, multi-arch manifest inspections, retries, and pushes run on GitHub Actions cloud runners—saving local bandwidth, disk space, and network configuration.
+- **Isolated Secrets & Permissions per User Fork**: Every user forks to `<their-username>/ocisail` so encrypted Secrets and Actions runs stay 100% isolated under their own GitHub account.
 - **Adaptive Multi-Architecture Sync**: Cloud runners automatically inspect upstream manifests (`linux/amd64`, `linux/arm64`, `linux/arm/v7`, etc.). Multi-arch images are merged into a unified manifest list (`docker manifest create --amend`); single-arch upstream images degrade gracefully without failing on missing architectures.
-- **Native `gh` Encrypted Dispatch**: Store or rotate credentials safely from any terminal via `gh secret set` across named profiles (`ALIYUN`, `DOCKERHUB`, `HUAWEI`, `GHCR`, `HARBOR`, `CUSTOM`), then trigger cloud syncs with `gh workflow run`.
 - **Structured `workflow_dispatch` Form & Job Summary**: Trigger ad-hoc syncs directly in the GitHub Actions web UI and view normalized `Source => Target` tables right on the GitHub Actions Run Summary page.
 - **Production Hardened**: Automatic exponential backoff retries on transient network errors, per-image runner disk cleanup to prevent CI disk exhaustion, and batch fault isolation with summary reports.
 
@@ -29,32 +29,51 @@ It solves two daily operational pain points:
 
 ## Quick Start (Zero Local Download · Pure GitHub Actions)
 
-> Prerequisite: Only the official [GitHub CLI (`gh`)](https://cli.github.com/) (`gh auth login`) is needed on your machine—**no** `git clone`, **no** local Docker, and **no** local Rust toolchain.
-> External users can spin up their own cloud sync repository in one second without cloning anything locally via `gh repo fork ocisail/ocisail --clone=false`, then replace `--repo ocisail/ocisail` below with `--repo <your-github-username>/ocisail`.
+> **Why fork first?**
+> GitHub requires write/admin access on a repository to set encrypted Actions Secrets and trigger `workflow_dispatch`, and your private registry credentials belong strictly inside **your own** repository's Secrets. Below, even the fork and Actions activation happen remotely via `gh` with **zero local files downloaded**.
 
 ### 1. Trigger Cloud Sync via Pure `gh` CLI — Recommended
 
-#### Step 1: Save or Rotate Encrypted Registry Credentials (Run once per registry or password change)
+Prerequisite: Only the official [GitHub CLI (`gh`)](https://cli.github.com/) (`gh auth login`) is needed on your machine—**no** `git clone`, **no** local Docker, and **no** local Rust toolchain.
 
-`gh secret set` encrypts your secret locally with LibSodium before uploading it to GitHub Actions Secrets—100% safe even on public repositories:
+#### Step 0: One-Time Cloud Fork & Actions Enablement (Run once on first use)
+
+These commands automatically resolve your logged-in GitHub username, fork `ocisail/ocisail` remotely without cloning anything to disk, and enable Actions workflows on the new fork (which GitHub disables by default on fresh forks):
 
 ```bash
+GH_REPO="$(gh api user --jq .login)/ocisail"
+gh repo fork ocisail/ocisail --clone=false --remote=false
+gh api --method PUT "repos/$GH_REPO/actions/permissions" --field enabled=true
+gh workflow enable sync.yml --repo "$GH_REPO"
+```
+
+*(If you already administer a dedicated org repository such as `my-org/ocisail`, skip Step 0 and set `GH_REPO="my-org/ocisail"`.)*
+
+#### Step 1: Save or Rotate Encrypted Registry Credentials (Run once per registry or password change)
+
+`gh secret set` encrypts your secret locally with LibSodium before saving it to **your fork's** GitHub Actions Secrets—100% safe even on public forks:
+
+```bash
+GH_REPO="$(gh api user --jq .login)/ocisail"
+
 # Example: Save Alibaba Cloud ACR credentials into the ALIYUN profile
-gh secret set ALIYUN_USERNAME --repo ocisail/ocisail --body 'your-aliyun-username'
-gh secret set ALIYUN_PASSWORD --repo ocisail/ocisail --body 'your-aliyun-password'
+gh secret set ALIYUN_USERNAME --repo "$GH_REPO" --body 'your-aliyun-username'
+gh secret set ALIYUN_PASSWORD --repo "$GH_REPO" --body 'your-aliyun-password'
 ```
 
 > Tip: To avoid recording passwords in your local shell history (`~/.zsh_history`), pipe via stdin instead:
-> `printf '%s' "$ALIYUN_PASSWORD" | gh secret set ALIYUN_PASSWORD --repo ocisail/ocisail`
+> `printf '%s' "$ALIYUN_PASSWORD" | gh secret set ALIYUN_PASSWORD --repo "$GH_REPO"`
 
-#### Step 2: Run One `gh workflow run` Command to Migrate Images in the Cloud
+#### Step 2: Run One `gh workflow run` Command to Migrate Images in the Cloud (Daily Command)
 
 Once a profile's credentials are saved, migrating images from any directory takes a single command:
 
 ```bash
+GH_REPO="$(gh api user --jq .login)/ocisail"
+
 # Example A: Sync kubectl to Alibaba Cloud ACR Shanghai (online namespace), inheriting name & tag
 gh workflow run sync.yml \
-  --repo ocisail/ocisail \
+  --repo "$GH_REPO" \
   --raw-field registry=acr:cn-shanghai \
   --raw-field namespace=online \
   --raw-field naming=leaf \
@@ -63,7 +82,7 @@ gh workflow run sync.yml \
 
 # Example B: Sync multiple images in one cloud job with inline => shorthands (separated by ;)
 gh workflow run sync.yml \
-  --repo ocisail/ocisail \
+  --repo "$GH_REPO" \
   --raw-field registry=acr:cn-shanghai \
   --raw-field namespace=online \
   --raw-field naming=leaf \
@@ -71,29 +90,19 @@ gh workflow run sync.yml \
   --raw-field 'images=registry.k8s.io/kubectl:v1.32.0; apache/kafka:4.4.0 => kafka; redis:7.4-alpine => :7.4-prod'
 
 # Optional: Watch live cloud sync progress right in your terminal
-gh run watch --repo ocisail/ocisail
+gh run watch --repo "$GH_REPO"
 ```
 
-#### One-Shot Combined Command (Set New Destination Credentials + Trigger Cloud Sync)
-
-```bash
-gh secret set REGISTRY_USERNAME --repo ocisail/ocisail --body 'your-registry-user' && \
-gh secret set REGISTRY_PASSWORD --repo ocisail/ocisail --body 'your-registry-password' && \
-gh workflow run sync.yml \
-  --repo ocisail/ocisail \
-  --raw-field registry=dockerhub \
-  --raw-field namespace=myuser \
-  --raw-field naming=leaf \
-  --raw-field 'images=clickhouse:26.9; apache/kafka:4.4.0'
-```
-
-> You can also build, validate, and copy pure `gh` commands visually in your browser at **[https://ocisail.github.io/](https://ocisail.github.io/)**.
+> Build, validate, and copy ready-to-run pure `gh` commands (targeting `"$(gh api user --jq .login)/ocisail"` automatically by default) in your browser at **[https://ocisail.github.io/](https://ocisail.github.io/)**.
 
 ---
 
-### 2. Trigger Manually in GitHub Actions Web UI (Zero CLI)
+### 2. Trigger Manually in GitHub Web UI (Zero CLI)
 
-Open **Actions → Sync Container Images → Run workflow** on GitHub and fill out the structured fields:
+1. Click **Fork** in the top-right corner of this repository to create `<your-username>/ocisail`.
+2. Open the **Actions** tab in your fork and click **"I understand my workflows, go ahead and enable them"** once.
+3. Add your target registry credentials under **Settings → Secrets and variables → Actions** (e.g., `REGISTRY_USERNAME` / `REGISTRY_PASSWORD` or `ALIYUN_USERNAME` / `ALIYUN_PASSWORD`).
+4. Open **Actions → Sync Container Images → Run workflow** and fill out the structured fields:
 
 | Input Field | Required | Example | Behavior When Omitted |
 | :--- | :---: | :--- | :--- |
@@ -105,7 +114,7 @@ Open **Actions → Sync Container Images → Run workflow** on GitHub and fill o
 | `naming` | No | `auto` / `flatten` / `leaf` / `preserve` | `auto` (`flatten`: `apache/kafka` → `apache-kafka`) |
 | `platforms` | No | `auto` / `linux/amd64,linux/arm64` / `all` | `auto` (syncs available `amd64` + `arm64`) |
 | `secret_profile` | No | `DEFAULT`, `ALIYUN`, `DOCKERHUB`, `GHCR`, `HUAWEI`, `HARBOR` | `DEFAULT` (`REGISTRY_USERNAME` / `REGISTRY_PASSWORD`) |
-| `username` / `password` | No | Temporary registry credentials (private repos) | Uses the selected `secret_profile` secrets |
+| `username` / `password` | No | Temporary registry credentials (private repos only) | Uses the selected `secret_profile` secrets |
 
 ---
 
@@ -170,7 +179,7 @@ cargo build --release
 
 ## AI & LLM Integration (`llms.txt`)
 
-Point any AI coding assistant to [`https://ocisail.github.io/llms.txt`](https://ocisail.github.io/llms.txt) (or [`./llms.txt`](./llms.txt)) so it generates validated, zero-download `gh` cloud sync commands automatically.
+Point any AI coding assistant to [`https://ocisail.github.io/llms.txt`](https://ocisail.github.io/llms.txt) (or [`./llms.txt`](./llms.txt)) so it generates validated, fork-aware, zero-download `gh` cloud sync commands automatically.
 
 ## License
 

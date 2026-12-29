@@ -15,26 +15,27 @@ permissions:
   contents: write
 
 jobs:
-  build:
-    name: Build (${{ matrix.target }})
+  build-unix-win:
+    name: Build (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - target: x86_64-unknown-linux-gnu
+          - label: linux-x86_64
+            targets: x86_64-unknown-linux-gnu
             os: ubuntu-latest
             archive: tar.gz
-          - target: aarch64-unknown-linux-gnu
+          - label: linux-aarch64
+            targets: aarch64-unknown-linux-gnu
             os: ubuntu-24.04-arm
             archive: tar.gz
-          - target: aarch64-apple-darwin
+          - label: macos-universal-targets
+            targets: "aarch64-apple-darwin x86_64-apple-darwin"
             os: macos-latest
             archive: tar.gz
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            archive: tar.gz
-          - target: x86_64-pc-windows-msvc
+          - label: windows-x86_64
+            targets: x86_64-pc-windows-msvc
             os: windows-latest
             archive: zip
     steps:
@@ -45,42 +46,44 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: stable
-          targets: ${{ matrix.target }}
+          targets: ${{ matrix.targets }}
 
-      - name: Build zero-dependency release binary
-        run: cargo build --release --locked --target ${{ matrix.target }}
-
-      - name: Package Unix archive
+      - name: Build & package Unix archives
         if: matrix.archive == 'tar.gz'
         shell: bash
         run: |
           set -euo pipefail
-          STAGE="ocisail-${{ matrix.target }}"
-          mkdir -p "$STAGE"
-          cp "target/${{ matrix.target }}/release/ocisail" "$STAGE/ocisail"
-          cp LICENSE README.md README.zh-CN.md llms.txt "$STAGE/"
-          tar -czf "${STAGE}.tar.gz" "$STAGE"
+          for target in ${{ matrix.targets }}; do
+            cargo build --release --locked --target "$target"
+            STAGE="ocisail-${target}"
+            mkdir -p "$STAGE"
+            cp "target/${target}/release/ocisail" "$STAGE/ocisail"
+            cp LICENSE README.md README.zh-CN.md llms.txt "$STAGE/"
+            tar -czf "${STAGE}.tar.gz" "$STAGE"
+          done
 
-      - name: Package Windows archive
+      - name: Build & package Windows archive
         if: matrix.archive == 'zip'
         shell: pwsh
         run: |
-          $stage = "ocisail-${{ matrix.target }}"
+          $target = "${{ matrix.targets }}"
+          cargo build --release --locked --target $target
+          $stage = "ocisail-$target"
           New-Item -ItemType Directory -Force -Path $stage | Out-Null
-          Copy-Item "target/${{ matrix.target }}/release/ocisail.exe" "$stage/ocisail.exe"
+          Copy-Item "target/$target/release/ocisail.exe" "$stage/ocisail.exe"
           Copy-Item LICENSE, README.md, README.zh-CN.md, llms.txt -Destination $stage
           Compress-Archive -Path $stage -DestinationPath "${stage}.zip" -Force
 
-      - name: Upload target artifact
+      - name: Upload target artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: release-${{ matrix.target }}
-          path: ocisail-${{ matrix.target }}.*
+          name: release-${{ matrix.label }}
+          path: ocisail-*.*
           if-no-files-found: error
 
   publish:
     name: Publish GitHub Release
-    needs: build
+    needs: build-unix-win
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

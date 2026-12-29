@@ -1,9 +1,9 @@
 [package]
 name = "ocisail"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.91.1"
-description = "Universal multi-architecture OCI container image synchronizer with shorthand mappings and one-command GitHub Actions dispatch."
+description = "Cloud-first GitHub Actions & zero-dependency Rust binary for multi-arch OCI container image migration without requiring local Docker."
 license = "MIT"
 readme = "README.md"
 homepage = "https://ocisail.github.io/"

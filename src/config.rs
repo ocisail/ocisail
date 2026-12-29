@@ -89,7 +89,7 @@ where
     }
 
     let (mode, rest) = match tokens.first().map(String::as_str) {
-        Some("dispatch" | "gh") => ("dispatch", &tokens[1..]),
+        Some("dispatch" | "gh" | "cloud") => ("dispatch", &tokens[1..]),
         Some("plan" | "check") => ("plan", &tokens[1..]),
         Some("sync") => ("sync", &tokens[1..]),
         _ => ("sync", tokens),
@@ -217,12 +217,12 @@ pub fn help_text() -> String {
     format!(
         "\
 ocisail v{VERSION}
-Universal multi-architecture OCI / Docker image synchronizer with first-class GitHub Actions dispatch.
+Cloud-first GitHub Actions & standalone multi-arch OCI image migrator (works with or without local Docker).
 
 USAGE:
-  ocisail [sync] [OPTIONS] [SOURCE_OR_MAPPING...]
-  ocisail plan   [OPTIONS] [SOURCE_OR_MAPPING...]
-  ocisail dispatch [OPTIONS] [SOURCE_OR_MAPPING...]
+  ocisail dispatch [OPTIONS] [SOURCE_OR_MAPPING...]   # Cloud sync via GitHub Actions (NO local Docker needed)
+  ocisail plan     [OPTIONS] [SOURCE_OR_MAPPING...]   # Validate & preview Source => Target mappings locally
+  ocisail [sync]   [OPTIONS] [SOURCE_OR_MAPPING...]   # Direct multi-arch sync using local/CI Docker daemon
 
 TARGET REGISTRY OPTIONS (Normalized & Shorthand-Ready):
   -r, --registry <DOMAIN|PRESET>   Target registry domain or shorthand preset:
@@ -255,12 +255,12 @@ SYNC & PLATFORM OPTIONS:
       --fail-fast                  Abort batch immediately on first image failure
       --dry-run                    Validate and preview normalized Source -> Target mappings only
 
-GITHUB ACTIONS DISPATCH OPTIONS (`ocisail dispatch`):
+GITHUB ACTIONS CLOUD DISPATCH OPTIONS (`ocisail dispatch` / `ocisail cloud`):
       --profile <NAME>             Encrypted GitHub Secret prefix (default: DEFAULT -> REGISTRY_*)
-  -R, --github-repo <OWNER/REPO>   Target GitHub repository (default: current git remote)
+  -R, --github-repo <OWNER/REPO>   Target GitHub repository (omit to auto-use/auto-fork `<you>/ocisail`)
       --ref <BRANCH>               Git branch/ref for workflow run
       --workflow <FILE>            Workflow filename (default: sync.yml)
-      --watch                      Watch workflow run in terminal after triggering
+      --watch                      Attach to the newly dispatched cloud run and stream logs
 
 INLINE MAPPING SHORTHANDS:
   apache/kafka:4.4.0                       -> reuse global registry/namespace + name + tag

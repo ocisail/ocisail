@@ -32,7 +32,7 @@ jobs:
             archive: tar.gz
           - label: macos-universal-targets
             targets: "aarch64-apple-darwin x86_64-apple-darwin"
-            os: macos-latest
+            os: macos-15-intel
             archive: tar.gz
           - label: windows-x86_64
             targets: x86_64-pc-windows-msvc
